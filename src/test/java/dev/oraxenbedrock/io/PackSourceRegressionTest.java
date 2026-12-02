@@ -131,6 +131,70 @@ class PackSourceRegressionTest {
         }
     }
 
+    @Test
+    void modernOverlayDoesNotUseAssetsFromAFutureMajor() throws Exception {
+        write(temp.resolve("pack.mcmeta"), """
+                {"pack":{"min_format":69,"max_format":70,"description":"Modern pack"},
+                 "overlays":{"entries":[
+                   {"directory":"current","min_format":69,"max_format":69},
+                   {"directory":"future","min_format":70,"max_format":70}
+                 ]}}
+                """);
+        String asset = "assets/oraxen/textures/item/icon.png";
+        write(temp.resolve(asset), "base");
+        write(temp.resolve("current").resolve(asset), "current");
+        write(temp.resolve("future").resolve(asset), "future");
+
+        try (PackSource source = PackSource.open(temp)) {
+            assertEquals("current", Files.readString(source.findAsset(
+                    "oraxen", "textures/item/icon.png")));
+        }
+    }
+
+    @Test
+    void modernOverlayComparesMinorVersionsAndTreatsScalarMaximumAsOpen()
+            throws Exception {
+        write(temp.resolve("pack.mcmeta"), """
+                {"pack":{"min_format":[69,2],"max_format":69,"description":"Minor versions"},
+                 "overlays":{"entries":[
+                   {"directory":"current","min_format":[69,2],"max_format":[69]},
+                   {"directory":"older","min_format":69,"max_format":[69,1]},
+                   {"directory":"future","min_format":[69,3],"max_format":69}
+                 ]}}
+                """);
+        String asset = "assets/oraxen/models/item/icon.json";
+        write(temp.resolve(asset), "base");
+        write(temp.resolve("current").resolve(asset), "current");
+        write(temp.resolve("older").resolve(asset), "older");
+        write(temp.resolve("future").resolve(asset), "future");
+
+        try (PackSource source = PackSource.open(temp)) {
+            assertEquals("current", Files.readString(source.findAsset(
+                    "oraxen", "models/item/icon.json")));
+        }
+    }
+
+    @Test
+    void modernRangeWinsWhenBothMetadataStylesArePresent() throws Exception {
+        write(temp.resolve("pack.mcmeta"), """
+                {"pack":{"pack_format":69,"min_format":64,"max_format":69,
+                         "supported_formats":[64,69],"description":"Mixed formats"},
+                 "overlays":{"entries":[
+                   {"directory":"compat","formats":[64,69],"min_format":64,"max_format":[69,0]},
+                   {"directory":"later","formats":69,"min_format":[69,1],"max_format":69}
+                 ]}}
+                """);
+        String asset = "assets/oraxen/models/item/icon.json";
+        write(temp.resolve(asset), "base");
+        write(temp.resolve("compat").resolve(asset), "compat");
+        write(temp.resolve("later").resolve(asset), "later");
+
+        try (PackSource source = PackSource.open(temp)) {
+            assertEquals("compat", Files.readString(source.findAsset(
+                    "oraxen", "models/item/icon.json")));
+        }
+    }
+
     private static void entry(ZipOutputStream zip, String name, String value)
             throws IOException {
         zip.putNextEntry(new ZipEntry(name));

@@ -116,8 +116,15 @@ final class TextureAnimationConverter {
         }
         if (image == null) throw new IOException("Unreadable animated PNG: " + source);
 
-        int frameWidth = positiveInt(section, "width", image.getWidth());
-        int frameHeight = positiveInt(section, "height", frameWidth);
+        int frameWidth = positiveInt(section, "width", 0);
+        int frameHeight = positiveInt(section, "height", 0);
+        // Java infers square frames only when neither dimension is specified.
+        if (frameWidth == 0 && frameHeight == 0) {
+            frameWidth = frameHeight = Math.min(image.getWidth(), image.getHeight());
+        } else {
+            if (frameWidth == 0) frameWidth = image.getWidth();
+            if (frameHeight == 0) frameHeight = image.getHeight();
+        }
         int columns = image.getWidth() / frameWidth;
         int rows = image.getHeight() / frameHeight;
         int frameCount = columns * rows;

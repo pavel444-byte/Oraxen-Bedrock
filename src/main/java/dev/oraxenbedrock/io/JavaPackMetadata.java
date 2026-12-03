@@ -18,11 +18,27 @@ import java.util.List;
  * remain accepted so a new game release does not require an artificial gate.
  */
 public record JavaPackMetadata(Integer packFormat, Integer minFormat,
-                               Integer maxFormat, List<Overlay> overlays) {
-    public record Overlay(String directory, Integer minFormat, Integer maxFormat) {
+                               Integer maxFormat, List<Overlay> overlays, int targetMinor) {
+    public JavaPackMetadata(Integer packFormat, Integer minFormat, Integer maxFormat,
+                            List<Overlay> overlays) {
+        this(packFormat, minFormat, maxFormat, overlays, 0);
+    }
+
+    public record Overlay(String directory, Integer minFormat, Integer maxFormat,
+                          int minMinor, int maxMinor) {
+        public Overlay(String directory, Integer minFormat, Integer maxFormat) {
+            this(directory, minFormat, maxFormat, 0, Integer.MAX_VALUE);
+        }
+
         public boolean appliesTo(int format) {
             return (minFormat == null || format >= minFormat)
                     && (maxFormat == null || format <= maxFormat);
+        }
+
+        private boolean appliesTo(int format, int minor) {
+            return appliesTo(format)
+                    && (minFormat == null || format != minFormat || minor >= minMinor)
+                    && (maxFormat == null || format != maxFormat || minor <= maxMinor);
         }
     }
 
@@ -55,13 +71,20 @@ public record JavaPackMetadata(Integer packFormat, Integer minFormat,
                     JsonElement directory = entry.get("directory");
                     if (directory != null && directory.isJsonPrimitive()) {
                         JsonElement formats = entry.get("formats");
-                        Integer overlayMin = firstInteger(null, formats, true);
-                        Integer overlayMax = firstInteger(null, formats, false);
-                        overlays.add(new Overlay(directory.getAsString(), overlayMin, overlayMax));
+                        JsonElement modernMin = entry.get("min_format");
+                        JsonElement modernMax = entry.get("max_format");
+                        Integer overlayMin = firstInteger(modernMin, formats, true);
+                        Integer overlayMax = firstInteger(modernMax, formats, false);
+                        overlays.add(new Overlay(directory.getAsString(), overlayMin, overlayMax,
+                                minor(modernMin, 0), minor(modernMax, Integer.MAX_VALUE)));
                     }
                 }
             }
-            return new JavaPackMetadata(format, min, max, List.copyOf(overlays));
+            // Keep the existing baseline choice (pack_format, then min, then max).
+            int targetMinor = format != null ? 0
+                    : min != null ? minor(directMin, 0)
+                    : minor(directMax, Integer.MAX_VALUE);
+            return new JavaPackMetadata(format, min, max, List.copyOf(overlays), targetMinor);
         } catch (RuntimeException ex) {
             throw new IOException("Invalid pack.mcmeta: " + ex.getMessage(), ex);
         }
@@ -75,7 +98,7 @@ public record JavaPackMetadata(Integer packFormat, Integer minFormat,
         int target = packFormat != null ? packFormat
                 : minFormat != null ? minFormat
                 : maxFormat != null ? maxFormat : Integer.MAX_VALUE;
-        return overlays.stream().filter(overlay -> overlay.appliesTo(target)).toList();
+        return overlays.stream().filter(overlay -> overlay.appliesTo(target, targetMinor)).toList();
     }
 
     public String description() {
@@ -99,6 +122,13 @@ public record JavaPackMetadata(Integer packFormat, Integer minFormat,
             return integer(object.get(minimum ? "min_inclusive" : "max_inclusive"));
         }
         return integer(supported);
+    }
+
+    private static int minor(JsonElement value, int fallback) {
+        if (value == null || !value.isJsonArray()) return fallback;
+        var components = value.getAsJsonArray();
+        Integer minor = components.size() > 1 ? integer(components.get(1)) : null;
+        return minor == null ? fallback : minor;
     }
 
     private static Integer integer(JsonElement value) {

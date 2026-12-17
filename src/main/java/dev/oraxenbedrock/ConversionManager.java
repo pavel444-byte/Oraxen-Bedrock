@@ -294,6 +294,7 @@ final class ConversionManager {
                     + result.blocks() + " blocks, " + result.warnings().size() + " warnings.");
             if (success != null) dispatch(success, result, dispatchCallbacks);
         } catch (Exception exception) {
+            FailureReporter.report(exception);
             String message = errorMessage(exception);
             lastError = message;
             plugin.getLogger().severe("Bedrock conversion failed: " + message);

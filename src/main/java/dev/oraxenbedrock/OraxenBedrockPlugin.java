@@ -90,6 +90,7 @@ public final class OraxenBedrockPlugin extends JavaPlugin implements CommandExec
 
     @Override
     public void onDisable() {
+        FailureReporter.close();
         if (watcher != null) watcher.cancel();
         if (startupProbe != null) startupProbe.cancel();
         if (oraxenPackTask != null) oraxenPackTask.cancel();
